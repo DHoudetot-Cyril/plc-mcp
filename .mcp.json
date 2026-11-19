@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "automate": {
+      "command": "uv",
+      "args": ["run", "plc-mcp"],
+      "env": {
+        "PLC_MCP_ENDPOINT": "opc.tcp://localhost:4840/plc-mcp/"
+      }
+    }
+  }
+}

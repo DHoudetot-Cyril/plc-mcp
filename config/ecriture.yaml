@@ -1,0 +1,27 @@
+# Liste blanche des variables que l'assistant IA a le droit de modifier.
+# Tout ce qui n'est pas listé ici reste en lecture seule, même si l'automate l'autorise.
+# L'interrupteur général PLC_MCP_WRITE_ENABLED doit en plus valoir "true".
+#
+#   min / max  : bornes absolues acceptées
+#   max_step   : variation maximale en une seule écriture (on avance par paliers)
+#   reason     : pourquoi cette variable est autorisée (affiché dans la doc)
+
+variables:
+  Four1.Consigne:
+    min: 160
+    max: 220
+    max_step: 10
+    reason: Réglage de préchauffage, sans risque pour la sécurité.
+  Four2.Consigne:
+    min: 180
+    max: 230
+    max_step: 10
+    reason: Réglage de cuisson. Au-delà de 230 °C, le produit brûle.
+  Convoyeur.ConsigneVitesse:
+    min: 4
+    max: 20
+    max_step: 3
+    reason: Ajustement de cadence.
+
+# Volontairement absent : Ligne.CommandeMarche. Démarrer ou arrêter une ligne
+# reste une action humaine, faite depuis le pupitre.

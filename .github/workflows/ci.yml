@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen --group dev
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  test:
+    name: Tests (unitaires + bout en bout avec le simulateur)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen --group dev
+      - run: uv run pytest -v
+
+  compose:
+    name: Docker Compose (smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start the stack
+        run: docker compose up --build --detach --wait
+      - name: Call the MCP server over HTTP
+        run: |
+          docker compose exec -T plc-mcp python -c "
+          import asyncio
+          from mcp import Client
+          async def main():
+              async with Client('http://127.0.0.1:8000/mcp') as c:
+                  r = await c.call_tool('lire_variable', {'chemin': 'Four2.Temperature'})
+                  assert not r.is_error, r.content
+                  print(r.structured_content)
+          asyncio.run(main())
+          "
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - run: docker compose down

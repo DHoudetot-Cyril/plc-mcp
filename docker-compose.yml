@@ -1,0 +1,42 @@
+# Simulateur d'automate (OPC UA :4840) + serveur MCP (Streamable HTTP :8000/mcp).
+#   docker compose up --build
+#   claude mcp add --transport http plc http://localhost:8000/mcp
+
+services:
+  plc-sim:
+    build: .
+    image: plc-mcp:local
+    command: ["plc-sim", "--endpoint", "opc.tcp://0.0.0.0:4840/plc-mcp/"]
+    environment:
+      SIM_TZ: Europe/Paris
+    ports:
+      - "4840:4840"  # exposé pour Claude Desktop en stdio, UaExpert, ou plc-doc depuis l'hôte
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 4840), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  plc-mcp:
+    image: plc-mcp:local
+    depends_on:
+      plc-sim:
+        condition: service_healthy
+    environment:
+      PLC_MCP_ENDPOINT: opc.tcp://plc-sim:4840/plc-mcp/
+      PLC_MCP_TIMEZONE: Europe/Paris
+      # Lecture seule par défaut. Passer à "true" pour autoriser la liste blanche (avec confirmation).
+      PLC_MCP_WRITE_ENABLED: ${PLC_MCP_WRITE_ENABLED:-false}
+    volumes:
+      - ./config:/app/config:ro      # liste blanche modifiable sans reconstruire l'image
+      - audit-logs:/app/logs         # journal d'audit des écritures conservé entre redémarrages
+    ports:
+      - "127.0.0.1:${PLC_MCP_PORT:-8000}:8000"  # uniquement en local : pas d'authentification sur ce serveur
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  audit-logs:
