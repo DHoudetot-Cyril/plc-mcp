@@ -21,17 +21,18 @@ LangGraph. Livré avec un simulateur de ligne de production, pour fonctionner sa
 > « Pourquoi la ligne s'est-elle arrêtée cette nuit ? »
 > « Génère la doc des variables de cet automate. »
 
-<!-- Démo : décommenter une fois docs/demo.gif enregistré (voir « Enregistrer le GIF de démo »)
-<p align="center"><img src="docs/demo.gif" alt="Démo : questions à l'automate depuis Claude Code" width="720"></p>
--->
+<p align="center"><img src="docs/demo.gif" alt="Démo : trois questions à l'automate depuis Claude Code" width="800"></p>
+<p align="center"><sub>Vraies sessions Claude Code branchées sur le simulateur, rejouées à partir du
+<a href="docs/demo/transcript.json">transcript</a> : les appels d'outils et les réponses n'ont pas été retouchés.</sub></p>
 
 ---
 
 ## ✨ Fonctionnalités
 
 - **Lecture en direct** des capteurs, compteurs et alarmes, avec l'unité, l'horodatage et la qualité OPC UA.
-- **Diagnostic d'arrêt** : `journal_evenements` reconstruit chaque arrêt avec sa cause et sa durée, et
-  donne la chronologie des alarmes. L'assistant peut ensuite creuser avec `historique`.
+- **Diagnostic d'arrêt** : `journal_evenements` reconstruit chaque arrêt avec sa cause, sa durée,
+  l'alarme déclenchante et les **variables à examiner**. L'assistant creuse ensuite avec `historique`
+  pour remonter du symptôme (l'alarme) à la cause racine (la commande de chauffe saturée).
 - **Historique résumé pour un LLM** : min, max et moyenne, plus une courbe sous-échantillonnée qui
   **garde les pics**. Pour un booléen ou un code, on obtient la liste des changements d'état.
   On ne renvoie jamais 10 000 points bruts.
@@ -190,7 +191,7 @@ uv run plc-doc -o docs/variables.md
 ### Tests
 
 ```bash
-uv run pytest        # 55 tests, dont un bout en bout : vrai simulateur OPC UA <-> client MCP
+uv run pytest        # 58 tests, dont un bout en bout : vrai simulateur OPC UA <-> client MCP
 uv run ruff check .
 ```
 
@@ -220,29 +221,27 @@ uv run plc-sim          # terminal 1
 claude                  # terminal 2, dans le dossier plc-mcp : accepter le serveur « automate »
 ```
 
-### Enregistrer le GIF de démo
+### Regénérer le GIF de démo
 
-Sous Ubuntu (GNOME), l'enregistreur d'écran est intégré, il n'y a rien à installer.
+Le GIF n'est pas une capture d'écran : c'est le rendu de vraies sessions Claude Code, ce qui le rend
+reproductible et léger (0,1 Mo).
 
-1. **Préparer** : lancer `uv run plc-sim` dans un terminal et `claude` dans un second (voir plus haut).
-   Agrandir la police du terminal (`Ctrl` + `+`) pour qu'elle reste lisible une fois réduite.
-2. **Démarrer l'enregistrement** : `Ctrl` + `Maj` + `Alt` + `R`, ou la touche `Impr. écran` puis
-   l'icône caméra. Choisir « Fenêtre » ou une zone, puis cliquer sur le bouton rond.
-3. **Jouer la démo** (30 à 45 s), par exemple :
-   - « Quelle est la température du four 2 ? »
-   - « Pourquoi la ligne s'est-elle arrêtée cette nuit ? »
-   - « Passe la consigne du four 2 à 215 °C » : en lecture seule, l'assistant explique le refus.
-4. **Arrêter** : cliquer sur le bouton rouge en haut à droite de l'écran. La vidéo est enregistrée
-   dans `~/Vidéos/Screencasts/`.
-5. **Convertir en GIF** :
+```bash
+uv run plc-sim &                                   # l'automate simulé
+for q in "Quelle est la température du four 2 ?" "Pourquoi la ligne s'est arrêtée cette nuit ?"; do
+  claude -p "$q" --strict-mcp-config --mcp-config .mcp.json --allowedTools mcp__automate \
+    --output-format stream-json --verbose > "session-$((++i)).jsonl"
+done
+python scripts/extract_transcript.py session-*.jsonl -o docs/demo/transcript.json \
+  --questions "Quelle est la température du four 2 ?" "Pourquoi la ligne s'est arrêtée cette nuit ?"
+uv run scripts/render_demo.py                      # -> docs/demo.gif
+```
 
-   ```bash
-   scripts/make-gif.sh ~/Vidéos/Screencasts/<fichier>.webm --start 2 --duration 40
-   ```
+Pour la démo, les sessions ont été lancées avec la consigne système « réponds de façon concise, 6 lignes
+au maximum », afin que les réponses tiennent à l'écran.
 
-   Le script écrit `docs/demo.gif`. Visez moins de 10 Mo : si le fichier est trop lourd, réduisez
-   `--width 720` ou `--fps 8`, ou raccourcissez la vidéo avec `--duration`.
-6. **Afficher le GIF** : décommenter la balise `<img>` en haut du README, puis commiter.
+Pour une vraie capture d'écran, sous Ubuntu : `Ctrl` + `Maj` + `Alt` + `R` pour enregistrer, puis
+`scripts/make-gif.sh ~/Vidéos/Screencasts/<fichier>.webm` pour convertir la vidéo en GIF.
 
 ## 📁 Structure du projet
 
@@ -259,9 +258,15 @@ plc-mcp/
 │       ├── model.py         # modèle physique de la ligne + scénario d'incidents
 │       └── server.py        # serveur OPC UA : métadonnées, historique, rejeu (CLI plc-sim)
 ├── config/ecriture.yaml     # liste blanche d'écriture
-├── scripts/make-gif.sh      # vidéo d'écran -> GIF de démo
+├── scripts/
+│   ├── extract_transcript.py  # session Claude Code -> transcript propre
+│   ├── render_demo.py         # transcript -> docs/demo.gif
+│   └── make-gif.sh            # capture d'écran -> GIF
 ├── .mcp.json                # déclaration du serveur pour Claude Code
-├── docs/variables.md        # fiche générée automatiquement
+├── docs/
+│   ├── variables.md         # fiche générée automatiquement
+│   ├── demo.gif             # démo
+│   └── demo/transcript.json # sessions réelles utilisées pour la démo
 ├── tests/                   # modèle, garde-fous, analyse, docgen, bout en bout
 ├── Dockerfile               # une image pour les deux services
 ├── docker-compose.yml
