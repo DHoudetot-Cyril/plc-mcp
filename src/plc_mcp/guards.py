@@ -79,8 +79,15 @@ class WritePolicy:
         """Contrôles 1 à 4. Retourne une demande en attente de confirmation (contrôle 5)."""
         try:
             if not self.enabled:
+                status = (
+                    f"{var.path} figure dans la liste blanche : l'écriture serait possible si un responsable "
+                    "active PLC_MCP_WRITE_ENABLED."
+                    if self.is_whitelisted(var.path)
+                    else f"{var.path} ne figure de toute façon pas dans la liste blanche."
+                )
                 raise WriteRefused(
-                    "Le serveur est en lecture seule (PLC_MCP_WRITE_ENABLED=false). Aucune écriture n'est possible."
+                    "Le serveur est en lecture seule (PLC_MCP_WRITE_ENABLED=false). Aucune écriture n'est possible. "
+                    + status
                 )
             rule = self.rules.get(var.path)
             if rule is None:

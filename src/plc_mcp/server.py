@@ -91,7 +91,11 @@ def build_server(settings: Settings, plc: OpcUaPlc | None = None, policy: WriteP
         """
         catalog = await plc.catalog()
         variables = [
-            {**v.to_dict(), "ecriture_mcp_autorisee": policy.enabled and policy.is_whitelisted(v.path)}
+            {
+                **v.to_dict(),
+                "en_liste_blanche_mcp": policy.is_whitelisted(v.path),
+                "ecriture_mcp_possible_maintenant": policy.enabled and policy.is_whitelisted(v.path),
+            }
             for v in catalog.values()
             if dossier is None or v.folder.lower() == dossier.lower()
         ]
@@ -158,7 +162,7 @@ def build_server(settings: Settings, plc: OpcUaPlc | None = None, policy: WriteP
             "fin": analysis.fmt(end, tz),
         }
         if var.data_type in {"Double", "Float"}:
-            return {**base, **analysis.summarize_numeric(points, settings.max_history_points, tz)}
+            return {**base, **analysis.summarize_numeric(points, settings.max_history_points, tz, initial)}
         return {**base, **analysis.summarize_discrete(initial, points, start, end, tz)}
 
     @mcp.tool(annotations=READ_ONLY)
@@ -187,7 +191,7 @@ def build_server(settings: Settings, plc: OpcUaPlc | None = None, policy: WriteP
         alarms = [await signal(p) for p, v in catalog.items() if v.folder == settings.alarm_folder]
         stop_var = catalog.get(settings.stop_code_variable)
         labels = analysis.parse_code_labels(stop_var.description) if stop_var else {}
-        return analysis.build_journal(
+        journal = analysis.build_journal(
             [a for a in alarms if a],
             await signal(settings.run_variable),
             await signal(settings.stop_code_variable),
@@ -196,6 +200,17 @@ def build_server(settings: Settings, plc: OpcUaPlc | None = None, policy: WriteP
             end,
             tz,
         )
+        for stop in journal["arrets"]:
+            related = analysis.related_variables(stop["alarmes_declenchantes"], list(catalog))
+            if related:
+                stop["variables_a_examiner"] = related
+        if journal["nb_arrets"]:
+            journal["conseil"] = (
+                "La cause listée est le symptôme (l'alarme). Pour la cause racine, appelle historique sur "
+                "variables_a_examiner autour de l'heure d'arrêt : une commande (puissance, vitesse) "
+                "qui sature avant l'alarme indique un défaut d'actionneur ou de régulation."
+            )
+        return journal
 
     # ================================================================== écriture
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))

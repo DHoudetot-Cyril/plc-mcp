@@ -82,6 +82,7 @@ def test_journal_reconstructs_stop_with_cause():
     assert stop["cause"] == "sur-température four" and stop["duree"] == "1 h 10 min"
     assert journal["chronologie"][0].endswith("ALARME Four2_SurTemperature apparue")
     assert "Ligne ARRÊTÉE (cause : sur-température four)" in journal["chronologie"][1]
+    assert stop["alarmes_declenchantes"] == ["Alarmes.Four2_SurTemperature"]
 
 
 def test_journal_handles_line_already_stopped():
@@ -90,3 +91,18 @@ def test_journal_handles_line_already_stopped():
     journal = analysis.build_journal([], run, code, {4: "arrêt d'urgence"}, at(0), at(30), TZ)
     assert journal["arrets"][0]["fin"] == "toujours à l'arrêt"
     assert journal["arrets"][0]["cause"] == "arrêt d'urgence"
+
+
+def test_related_variables_follow_alarm_naming():
+    catalog = ["Four2.Temperature", "Four2.PuissanceChauffe", "Four1.Temperature", "Ligne.EnMarche"]
+    assert analysis.related_variables(["Alarmes.Four2_SurTemperature"], catalog) == [
+        "Four2.Temperature",
+        "Four2.PuissanceChauffe",
+    ]
+    assert analysis.related_variables(["Alarmes.ArretUrgence"], catalog) == []
+
+
+def test_constant_value_is_reported_not_missing():
+    s = analysis.summarize_numeric([], 100, TZ, initial=210.0)
+    assert s["valeur_constante"] == 210.0 and "constante" in s["note"]
+    assert "Aucune donnée" in analysis.summarize_numeric([], 100, TZ)["note"]

@@ -98,8 +98,9 @@ async def test_variables_are_discovered_by_browsing(client):
     assert len(paths) == 21
     temp = paths["Four2.Temperature"]
     assert temp["unit"] == "°C" and temp["low"] == 0 and temp["high"] == 300 and not temp["plc_writable"]
-    assert paths["Four2.Consigne"]["ecriture_mcp_autorisee"] is True
-    assert paths["Ligne.CommandeMarche"]["plc_writable"] and not paths["Ligne.CommandeMarche"]["ecriture_mcp_autorisee"]
+    assert paths["Four2.Consigne"]["ecriture_mcp_possible_maintenant"] is True
+    run_cmd = paths["Ligne.CommandeMarche"]
+    assert run_cmd["plc_writable"] and not run_cmd["en_liste_blanche_mcp"]
 
 
 async def test_read_oven_temperature(client):
@@ -131,6 +132,8 @@ async def test_why_did_the_line_stop_last_night(client):
     assert stop["cause"] == "sur-température four"
     assert "1 h" in stop["duree"]
     assert any("ALARME Four2_SurTemperature apparue" in line for line in data["chronologie"])
+    assert stop["alarmes_declenchantes"] == ["Alarmes.Four2_SurTemperature"]
+    assert "Four2.PuissanceChauffe" in stop["variables_a_examiner"]
 
 
 async def test_history_shows_the_temperature_spike(client):
@@ -144,6 +147,14 @@ async def test_history_shows_the_temperature_spike(client):
     )
     assert data["max"]["valeur"] > 225
     assert len(data["points"]) <= 120
+
+
+async def test_constant_setpoint_history(client):
+    # Fenêtre passée sans écriture : l'historique n'a aucun point, la valeur doit être déduite
+    now = datetime.now(TZ).replace(tzinfo=None)
+    window = {"debut": (now - timedelta(hours=20)).isoformat(), "fin": (now - timedelta(hours=19)).isoformat()}
+    data = await call(client, "historique", chemin="Four1.Consigne", **window)
+    assert data["nb_points"] == 0 and data["valeur_constante"] == 180.0
 
 
 async def test_discrete_history(client):

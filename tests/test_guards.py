@@ -25,8 +25,10 @@ def policy(tmp_path) -> WritePolicy:
 
 def test_read_only_by_default():
     policy = WritePolicy.load(POLICY_FILE, enabled=False)
-    with pytest.raises(WriteRefused, match="lecture seule"):
+    with pytest.raises(WriteRefused, match="lecture seule.*figure dans la liste blanche"):
         policy.request(var(), 210.0, 205.0)
+    with pytest.raises(WriteRefused, match="ne figure de toute façon pas"):
+        policy.request(var("Ligne.CommandeMarche", "Boolean"), True, False)
 
 
 def test_shipped_policy_blocks_run_command():

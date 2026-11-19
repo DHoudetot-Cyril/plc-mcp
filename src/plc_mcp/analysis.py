@@ -72,14 +72,24 @@ def fmt_duration(delta: timedelta) -> str:
 
 
 # ---------------------------------------------------------------------- historique
-def summarize_numeric(points: list[tuple[datetime, float]], max_points: int, tz: ZoneInfo) -> dict[str, Any]:
+def summarize_numeric(
+    points: list[tuple[datetime, float]], max_points: int, tz: ZoneInfo, initial: float | None = None
+) -> dict[str, Any]:
+    """L'historique ne stocke que les changements : sans point, la valeur est restée ``initial``."""
     if not points:
-        return {"nb_points": 0}
+        if initial is None:
+            return {"nb_points": 0, "note": "Aucune donnée historisée sur cette période ni avant."}
+        return {
+            "nb_points": 0,
+            "valeur_constante": initial,
+            "note": "Aucun changement sur la période : la valeur est restée constante.",
+        }
     values = [v for _, v in points]
     i_min = min(range(len(values)), key=values.__getitem__)
     i_max = max(range(len(values)), key=values.__getitem__)
     return {
         "nb_points": len(points),
+        "valeur_au_debut": initial,
         "premiere_valeur": values[0],
         "derniere_valeur": values[-1],
         "min": {"valeur": values[i_min], "horodatage": fmt(points[i_min][0], tz)},
@@ -164,6 +174,13 @@ def parse_code_labels(description: str) -> dict[int, str]:
     return {int(code): label.strip() for code, label in re.findall(r"(\d+)\s*=\s*([^,.;]+)", description)}
 
 
+def related_variables(alarm_paths: list[str], catalog_paths: list[str]) -> list[str]:
+    """Variables à examiner pour une alarme, par convention de nommage : « Alarmes.Four2_SurTemperature »
+    concerne le groupe « Four2 ». Sans correspondance, on ne propose rien plutôt que de deviner."""
+    groups = {path.split(".", 1)[-1].split("_", 1)[0].lower() for path in alarm_paths}
+    return [p for p in catalog_paths if p.split(".", 1)[0].lower() in groups]
+
+
 def build_journal(
     alarms: list[Signal],
     run: Signal | None,
@@ -175,10 +192,16 @@ def build_journal(
 ) -> dict[str, Any]:
     """Fusionne alarmes et état de marche en une chronologie, et reconstitue chaque arrêt avec sa cause."""
     events: list[tuple[datetime, int, str]] = []  # (horodatage, priorité de tri, texte)
+    raised: list[tuple[datetime, str]] = []  # apparitions d'alarmes, pour relier chaque arrêt à son déclencheur
     for sig in alarms:
         name = sig.path.split(".", 1)[-1]
         for t, _, new in transitions(sig.initial, sig.points):
             events.append((t, 0, f"ALARME {name} {'apparue' if new else 'disparue'}"))
+            if new:
+                raised.append((t, sig.path))
+
+    def triggers(t: datetime) -> list[str]:
+        return sorted({path for ta, path in raised if t - timedelta(minutes=2) <= ta <= t + timedelta(seconds=5)})
 
     def label(code: Any) -> str:
         return code_labels.get(int(code), f"code {code}") if code is not None else "inconnue"
@@ -198,12 +221,12 @@ def build_journal(
 
         open_stop: dict[str, Any] | None = None
         if run.initial is False:
-            open_stop = {"debut": start, "cause": label(code_at(start)), "deja_arretee_au_debut": True}
+            open_stop = {"debut": start, "cause": label(code_at(start)), "deja_arretee_au_debut": True, "alarmes": []}
         for t, _, new in transitions(run.initial, run.points):
             if not new:
                 cause = label(code_at(t))
                 events.append((t, 1, f"Ligne ARRÊTÉE (cause : {cause})"))
-                open_stop = {"debut": t, "cause": cause}
+                open_stop = {"debut": t, "cause": cause, "alarmes": triggers(t)}
             else:
                 events.append((t, 1, "Ligne redémarrée"))
                 if open_stop:
@@ -222,6 +245,7 @@ def build_journal(
                 "fin": fmt(s["fin"], tz) if s["fin"] else "toujours à l'arrêt",
                 "duree": fmt_duration((s["fin"] or end) - s["debut"]),
                 "cause": s["cause"],
+                "alarmes_declenchantes": s["alarmes"],
             }
             for s in stops
         ],
