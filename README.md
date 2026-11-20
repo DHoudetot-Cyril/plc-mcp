@@ -221,27 +221,6 @@ uv run plc-sim          # terminal 1
 claude                  # terminal 2, dans le dossier plc-mcp : accepter le serveur « automate »
 ```
 
-### Regénérer le GIF de démo
-
-Le GIF n'est pas une capture d'écran : c'est le rendu de vraies sessions Claude Code, ce qui le rend
-reproductible et léger (0,1 Mo).
-
-```bash
-uv run plc-sim &                                   # l'automate simulé
-for q in "Quelle est la température du four 2 ?" "Pourquoi la ligne s'est arrêtée cette nuit ?"; do
-  claude -p "$q" --strict-mcp-config --mcp-config .mcp.json --allowedTools mcp__automate \
-    --output-format stream-json --verbose > "session-$((++i)).jsonl"
-done
-python scripts/extract_transcript.py session-*.jsonl -o docs/demo/transcript.json \
-  --questions "Quelle est la température du four 2 ?" "Pourquoi la ligne s'est arrêtée cette nuit ?"
-uv run scripts/render_demo.py                      # -> docs/demo.gif
-```
-
-Pour la démo, les sessions ont été lancées avec la consigne système « réponds de façon concise, 6 lignes
-au maximum », afin que les réponses tiennent à l'écran.
-
-Pour une vraie capture d'écran, sous Ubuntu : `Ctrl` + `Maj` + `Alt` + `R` pour enregistrer, puis
-`scripts/make-gif.sh ~/Vidéos/Screencasts/<fichier>.webm` pour convertir la vidéo en GIF.
 
 ## 📁 Structure du projet
 
