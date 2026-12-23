@@ -9,7 +9,7 @@ authors = [
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    "asyncua>=2.1.0",
+    "asyncua>=2.1.0,<3",
     "mcp[cli]>=2.3.0",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.3",
